@@ -41,7 +41,7 @@ class DictationWorker(QObject):
 
     def __init__(self, gui_wid, model_size="large-v3", language="en", vad_enabled=True,
                  silence_threshold=500, silence_duration=0.5, char_delay=0.02,
-                 filter_words=None, parent=None):
+                 filter_words=None, clipboard_mode=False, parent=None):
         super().__init__(parent)
         self.gui_wid = gui_wid
         self.model_size = model_size
@@ -53,6 +53,7 @@ class DictationWorker(QObject):
         self.silence_frames = int(silence_duration * SAMPLE_RATE / CHUNK_SIZE)
         self.char_delay = char_delay
         self.filter_words = set(word.lower().strip() for word in filter_words) if filter_words else set()
+        self.clipboard_mode = clipboard_mode
         
         print(f"Worker Init: Filter Words={len(self.filter_words)}")
 
@@ -81,6 +82,11 @@ class DictationWorker(QObject):
             if not enabled and self.vad_active:
                 self.recording = False; self.vad_active = False; self.audio_buffer = []
                 if self._is_running: self.status_updated.emit("Listening...")
+
+    @Slot(bool)
+    def set_clipboard_mode(self, enabled: bool):
+        self.clipboard_mode = enabled
+        print(f"Clipboard mode set to: {enabled}")
 
     @Slot(bool)
     def set_ptt_state(self, is_pressed: bool):
@@ -296,12 +302,27 @@ class DictationWorker(QObject):
                     try:
                         hwnd = ctypes.windll.user32.GetForegroundWindow()
                         if hwnd == self.gui_wid: print("Skipping typing: OmniDictate window active."); continue
-                        for char in text_to_type:
-                            if not self._is_running or self.stop_typing_event.is_set(): break
-                            keyboard_controller.press(char)
 
-                            keyboard_controller.release(char)
-                            time.sleep(self.char_delay)
+                        if self.clipboard_mode:
+                            # Clipboard mode: copy text via win32clipboard and paste via Ctrl+V
+                            import win32clipboard
+                            win32clipboard.OpenClipboard()
+                            win32clipboard.EmptyClipboard()
+                            win32clipboard.SetClipboardText(text_to_type, win32clipboard.CF_UNICODETEXT)
+                            win32clipboard.CloseClipboard()
+                            time.sleep(0.05)
+                            keyboard_controller.press(keyboard.Key.ctrl)
+                            keyboard_controller.press('v')
+                            keyboard_controller.release('v')
+                            keyboard_controller.release(keyboard.Key.ctrl)
+                            time.sleep(0.1)
+                        else:
+                            # Original keyboard simulation mode
+                            for char in text_to_type:
+                                if not self._is_running or self.stop_typing_event.is_set(): break
+                                keyboard_controller.press(char)
+                                keyboard_controller.release(char)
+                                time.sleep(self.char_delay)
                     except Exception as e: error_msg = f"Error typing text: {e}"; print(error_msg); self.error_occurred.emit(error_msg)
                 except queue.Empty: continue
                 except Exception as e: error_msg = f"Typing queue error: {e}"; print(error_msg); self.error_occurred.emit(error_msg); time.sleep(0.1)

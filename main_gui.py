@@ -40,6 +40,7 @@ DEFAULT_SILENCE_THRESHOLD = 500
 DEFAULT_CHAR_DELAY = 0.02
 DEFAULT_PTT_KEY_STR = "keyboard.Key.shift_r"
 
+DEFAULT_CLIPBOARD_MODE = False
 DEFAULT_FILTER_WORDS = ["thanks for watching!", "thank you.", "thanks for watching", "Thanks for watching.", "thank you", "I'm sorry"," I'm sorry,", "I'm sorry, ", "I'm sorry,"]
 
 
@@ -386,6 +387,13 @@ class OmniDictateApp(QMainWindow):
         self.delay_spinbox.setValue(self.loaded_settings.get("char_delay", DEFAULT_CHAR_DELAY))
         grid.addWidget(self.delay_spinbox, row, 3); row += 1
 
+        # Clipboard Mode
+        grid.addWidget(QLabel("Clipboard Mode:", objectName="settingLabel"), row, 0)
+        self.clipboard_checkbox = QCheckBox("Paste via Ctrl+V (fixes Japanese input)")
+        self.clipboard_checkbox.setChecked(self.loaded_settings.get("clipboard_mode", DEFAULT_CLIPBOARD_MODE))
+        self.clipboard_checkbox.stateChanged.connect(self.save_settings)
+        grid.addWidget(self.clipboard_checkbox, row, 1, 1, 3); row += 1
+
         # --- Hotkeys Section ---
         grid.addWidget(QLabel("Hotkeys", objectName="sectionHeader"), row, 0, 1, 2); row += 1
         
@@ -437,6 +445,7 @@ class OmniDictateApp(QMainWindow):
             "char_delay": self.settings.value("char_delay", DEFAULT_CHAR_DELAY, type=float),
             "ptt_key_str": self.settings.value("ptt_key_str", DEFAULT_PTT_KEY_STR),
 
+            "clipboard_mode": self.settings.value("clipboard_mode", DEFAULT_CLIPBOARD_MODE, type=bool),
             "filter_words": self.settings.value("filter_words", DEFAULT_FILTER_WORDS)
         }
 
@@ -453,6 +462,7 @@ class OmniDictateApp(QMainWindow):
         self.settings.setValue("vad_enabled", self.vad_toggle_button.isChecked())
         self.settings.setValue("silence_threshold", self.silence_spinbox.value())
         self.settings.setValue("char_delay", self.delay_spinbox.value())
+        self.settings.setValue("clipboard_mode", self.clipboard_checkbox.isChecked())
         self.settings.setValue("ptt_key_str", self.loaded_settings.get('ptt_key_str', DEFAULT_PTT_KEY_STR)) # Keep internal string
         
 
@@ -476,6 +486,7 @@ class OmniDictateApp(QMainWindow):
         self.ptt_key_display_label.setText(self.format_key_name(DEFAULT_PTT_KEY_STR))
         
 
+        self.clipboard_checkbox.setChecked(DEFAULT_CLIPBOARD_MODE)
         self.filter_list.clear(); self.filter_list.addItems(DEFAULT_FILTER_WORDS)
         self.update_vad_button_style()
         self.save_settings()
@@ -634,7 +645,8 @@ class OmniDictateApp(QMainWindow):
             gui_wid=int(self.winId()), model_size=self.loaded_settings['model_size'],
             language=self.loaded_settings['language'], vad_enabled=self.loaded_settings['vad_enabled'],
             silence_threshold=self.loaded_settings['silence_threshold'], silence_duration=0.5,
-            char_delay=self.loaded_settings['char_delay'], filter_words=self.loaded_settings['filter_words']
+            char_delay=self.loaded_settings['char_delay'], filter_words=self.loaded_settings['filter_words'],
+            clipboard_mode=self.loaded_settings.get('clipboard_mode', False)
         )
         self.dictation_worker.moveToThread(self.dictation_thread)
         self.dictation_worker.status_updated.connect(self.update_status)
